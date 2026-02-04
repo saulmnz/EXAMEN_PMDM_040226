@@ -18,7 +18,7 @@ fun PantallaSimon(viewModel: MyViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(text = "Récord: ${viewModel.recordEnMemoria}", fontSize = 20.sp)
+        Text(text = "Récord: ${viewModel.record_puntos} - ${viewModel.record_nombre}", fontSize = 20.sp)
         Text(text = "Ronda actual: ${viewModel.ronda}", fontSize = 34.sp)
 
         Spacer(modifier = Modifier.height(30.dp))
