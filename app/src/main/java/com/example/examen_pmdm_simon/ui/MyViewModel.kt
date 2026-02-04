@@ -1,32 +1,43 @@
 package com.example.examen_pmdm_simon.ui
 
+import android.app.Application
 import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.examen_pmdm_simon.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-class MyViewModel : ViewModel() {
+class MyViewModel(application: Application) : AndroidViewModel(application) {
 
-    // ESTADOS REACTIVOS: Compose "observa" estas variables. Si cambian, la UI se repinta sola.
+    private val dao = BaseDatos.getDatabase(application).simonDao()
+
+    val nombre = "Saulito"
+    var record_nombre by mutableStateOf("Nadie")
+    var record_puntos by mutableStateOf(0)
+
     var ronda by mutableStateOf(0)
-    var recordEnMemoria by mutableStateOf(0) // Se inicializará con SharedPreferences
+    var recordEnMemoria by mutableStateOf(0)
     var estadoActual by mutableStateOf(EstadoJuego.INICIO)
     var colorIluminado by mutableStateOf<Colores?>(null)
 
-    // Lógica interna: no visible para la Interfaz (UI).
     private val secuenciaSimon = mutableListOf<Colores>()
     private var indiceUsuario = 0
 
-    // INICIAR: Resetea la partida.
+    init {
+        leerRecordBD()
+    }
+
     fun iniciarJuego() {
         secuenciaSimon.clear()
         ronda = 0
         siguienteRonda()
     }
 
-    // PASO DE RONDA: Incrementa dificultad y genera color aleatorio.
     private fun siguienteRonda() {
         indiceUsuario = 0
         ronda++
@@ -34,42 +45,61 @@ class MyViewModel : ViewModel() {
         reproducirSecuencia()
     }
 
-    // CORRUTINA DE MUESTRA: Ilumina los botones uno a uno.
-    // IMPORTANTE: Se usa viewModelScope para que el proceso sea asíncrono.
+
     private fun reproducirSecuencia() {
         viewModelScope.launch {
             estadoActual = EstadoJuego.REPRODUCIENDO
             delay(500)
             for (color in secuenciaSimon) {
-                colorIluminado = color // Ilumina botón
+                colorIluminado = color
                 delay(Constantes.VELOCIDAD_MUESTRA)
-                colorIluminado = null  // Apaga botón
+                colorIluminado = null
                 delay(Constantes.PAUSA_ENTRE_COLORES)
             }
-            estadoActual = EstadoJuego.ESPERANDO // Devuelve el control al usuario
+            estadoActual = EstadoJuego.ESPERANDO
         }
     }
 
-    // RESPUESTA USUARIO: Compara lo pulsado con la secuencia guardada.
     fun respuestaUsuario(colorPulsado: Colores) {
-        // Bloqueo de seguridad: si no es el turno del usuario, ignoramos el click.
         if (estadoActual != EstadoJuego.ESPERANDO) return
 
         if (colorPulsado == secuenciaSimon[indiceUsuario]) {
             indiceUsuario++
             if (indiceUsuario == secuenciaSimon.size) {
-                actualizarRecord()
+                if (ronda > recordEnMemoria) {
+                    recordEnMemoria = ronda
+                }
                 siguienteRonda()
             }
         } else {
-            // el guardado en SharedPreferences, SQLite y Room.
+            guardarPartida()
             estadoActual = EstadoJuego.GAME_OVER
         }
     }
 
-    private fun actualizarRecord() {
-        if (ronda > recordEnMemoria) {
-            recordEnMemoria = ronda
+    private fun guardarPartida() {
+        val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+        val fecha_actual = sdf.format(Date())
+
+        viewModelScope.launch {
+            val nueva = Entidad(
+                ronda = ronda,
+                fecha = fecha_actual,
+                nombre = nombre
+            )
+            dao.guardar(nueva)
+
+            leerRecordBD()
+        }
+    }
+
+    private fun leerRecordBD() {
+        viewModelScope.launch {
+            val mejor = dao.obtenerMaxRecord()
+            if (mejor != null) {
+                record_puntos = mejor.ronda
+                record_nombre = mejor.nombre
+            }
         }
     }
 }
